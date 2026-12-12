@@ -22,7 +22,7 @@ SOURCES_DIR="$BUILD_DIR/sources"
 PATCHES_DIR="$ROOT_DIR/patches"
 
 # Version matrix (must match build.sh)
-PYQT6_VERSION="6.10.2"
+PYQT6_VERSION="6.12.1"
 PYQT6_SRC="$SOURCES_DIR/pyqt6-${PYQT6_VERSION}"
 PYODIDE_REPO="$SOURCES_DIR/pyodide"
 
@@ -76,6 +76,7 @@ generate_pyqt6_patches() {
         "sip/QtCore/qabstracteventdispatcher.sip"
         "sip/QtCore/qeventloop.sip"
         "sip/QtCore/qcoreapplication.sip"
+        "sip/QtGui/qrhi.sip"
         "qpy/QtCore/qpycore_public_api.cpp"
         "qpy/QtCore/qpycore_pyqtmutexlocker.cpp"
         "qpy/QtCore/qpycore_pyqtmutexlocker.h"

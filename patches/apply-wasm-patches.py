@@ -83,6 +83,11 @@ def patch_pyqt6(src_dir: Path):
     print("Patching qtimezone.sip...")
     tz_sip = sip_dir / "qtimezone.sip"
     text = tz_sip.read_text()
+    # PyQt_Timezone is a feature we add, so finding it means this pass already
+    # ran. Skip it then: the line-based pass below can't reliably tell what is
+    # already guarded (a nested %TypeHeaderCode...%End ends its skip early) and
+    # would wrap struct members a second time.
+    already_patched = "%If (PyQt_Timezone)" in text
     lines = text.split("\n")
     result = []
     in_guard = False
@@ -97,7 +102,7 @@ def patch_pyqt6(src_dir: Path):
                    "windowsIdToIanaIds", "asBackendZone", "hasAlternativeName"}
 
     i = 0
-    while i < len(lines):
+    while not already_patched and i < len(lines):
         line = lines[i]
         stripped = line.strip()
 
@@ -144,8 +149,11 @@ def patch_pyqt6(src_dir: Path):
             result.append(line)
             i += 1
 
-    tz_sip.write_text("\n".join(result))
-    print(f"  Patched qtimezone.sip")
+    if already_patched:
+        print("  qtimezone.sip already patched")
+    else:
+        tz_sip.write_text("\n".join(result))
+        print("  Patched qtimezone.sip")
 
     # 3. Wrap QTimeZone-using methods in qdatetime.sip
     print("Patching qdatetime.sip...")
@@ -219,7 +227,8 @@ bool operator==(const QProcessEnvironment &lhs, const QProcessEnvironment &rhs);
     qo_sip = sip_dir / "qobject.sip"
     if qo_sip.exists():
         qo_text = qo_sip.read_text()
-        if "sipName_QSharedMemory" in qo_text:
+        if ("sipName_QSharedMemory" in qo_text
+                and "QT_NO_SYSTEMSEMAPHORE" not in qo_text):
             qo_text = qo_text.replace(
                 "        {sipName_QSharedMemory, &sipType_QSharedMemory, -1, 16},",
                 "#if !defined(QT_NO_SYSTEMSEMAPHORE)\n"
@@ -230,7 +239,7 @@ bool operator==(const QProcessEnvironment &lhs, const QProcessEnvironment &rhs);
             )
 
         # Guard QThread/QThreadPool type hierarchy entries
-        if "sipName_QThread" in qo_text and "#if !defined(QT_NO_THREAD)" not in qo_text:
+        if "sipName_QThread" in qo_text and "#if QT_CONFIG(thread)" not in qo_text:
             qo_text = qo_text.replace(
                 "        {sipName_QThread, &sipType_QThread, -1, 19},\n"
                 "        {sipName_QThreadPool, &sipType_QThreadPool, -1, 20},",
@@ -328,6 +337,17 @@ bool operator==(const QProcessEnvironment &lhs, const QProcessEnvironment &rhs);
             mutex_h.write_text("#include <QtCore/qtconfigmacros.h>\n#include <QtCore/qtcore-config.h>\n#if QT_CONFIG(thread)\n" + text + "\n#endif\n")
             print(f"  Wrapped qpycore_pyqtmutexlocker.h in thread guard")
 
+    # 9. Guard QThread references in QtGui (QRhi bindings, new in PyQt6 6.12).
+    # PyQt_Thread is a QtCore feature; sip carries QtCore's disabled features
+    # into modules that import it, so QtGui sees it disabled too.
+    print("Patching QtGui/qrhi.sip...")
+    qrhi_sip = src_dir / "sip" / "QtGui" / "qrhi.sip"
+    if qrhi_sip.exists():
+        patch_file(qrhi_sip, [
+            ("    QThread *thread() const;\n",
+             "%If (PyQt_Thread)\n    QThread *thread() const;\n%End\n"),
+        ])
+
     print("All patches applied.")
 
 
@@ -416,7 +436,9 @@ static PyObject *PyInit_PyQt6(void) {
     PyObject_SetAttrString(mod, "__path__", path);
     Py_DECREF(path);
     /* Set __file__ so QtCore can find qt.conf location */
-    PyModule_AddStringConstant(mod, "__file__", "/lib/python3.13/PyQt6/__init__.py");
+    PyModule_AddStringConstant(mod, "__file__",
+        "/lib/python" Py_STRINGIFY(PY_MAJOR_VERSION) "." Py_STRINGIFY(PY_MINOR_VERSION)
+        "/PyQt6/__init__.py");
     return mod;
 }
 
@@ -432,13 +454,22 @@ static void register_pyqt6_modules(void) {
 }
 
 """
+        # Insert our declarations right before the first function in main.c.
+        # The anchor moved between Pyodide releases, so try each known one.
+        decl_anchors = [
+            "#define FAIL_IF_STATUS_EXCEPTION",  # Pyodide <= 0.29
+            "// Initialize python.",             # Pyodide 314
+        ]
+        inittab_anchor = 'PyImport_AppendInittab("_pyodide_core", PyInit__pyodide_core);'
+        decl_anchor = next((a for a in decl_anchors if a in text), None)
+        if decl_anchor is None or inittab_anchor not in text:
+            print(f"ERROR: could not find patch anchors in {main_c}")
+            sys.exit(1)
+        text = text.replace(decl_anchor, decls + decl_anchor, 1)
         text = text.replace(
-            '#define FAIL_IF_STATUS_EXCEPTION',
-            decls + '#define FAIL_IF_STATUS_EXCEPTION'
-        )
-        text = text.replace(
-            'PyImport_AppendInittab("_pyodide_core", PyInit__pyodide_core);',
-            'PyImport_AppendInittab("_pyodide_core", PyInit__pyodide_core);\n  register_pyqt6_modules();'
+            inittab_anchor,
+            inittab_anchor + '\n  register_pyqt6_modules();',
+            1,
         )
         main_c.write_text(text)
         print("  Patched main.c")
@@ -475,12 +506,11 @@ static void register_pyqt6_modules(void) {
         if insert_idx is not None:
             last_line = lines[insert_idx]
             # Add continuation backslash to current last line, then our additions
-            emdawn_port = pyodide_dir / "emdawnwebgpu_pkg" / "emdawnwebgpu.port.py"
+            # Qt's wasm platform plugin uses embind (emscripten::val)
             lines[insert_idx] = last_line + ' \\'
-            lines.insert(insert_idx + 1, f'\t--use-port={emdawn_port} \\')
-            lines.insert(insert_idx + 2, '\t-lembind \\')
-            lines.insert(insert_idx + 3, '\t\\')
-            lines.insert(insert_idx + 4, f'\t{shell_cmd}')
+            lines.insert(insert_idx + 1, '\t-lembind \\')
+            lines.insert(insert_idx + 2, '\t\\')
+            lines.insert(insert_idx + 3, f'\t{shell_cmd}')
             makefile_envs.write_text('\n'.join(lines))
             print("  Patched Makefile.envs")
         else:

@@ -19,7 +19,7 @@ SOURCES_DIR="$BUILD_DIR/sources"
 PATCHES_DIR="$ROOT_DIR/patches"
 
 # Version matrix (must match build.sh)
-PYQT6_VERSION="6.10.2"
+PYQT6_VERSION="6.12.1"
 PYQT6_SRC="$SOURCES_DIR/pyqt6-${PYQT6_VERSION}"
 PYODIDE_REPO="$SOURCES_DIR/pyodide"
 

@@ -22,12 +22,12 @@ PATCHES_DIR="$ROOT_DIR/patches"
 OUTPUT_DIR="$BUILD_DIR/output"
 
 # Version matrix — keep these in sync
-QT_VERSION="6.10.2"
+QT_VERSION="6.12.1"
 QT_BRANCH="v${QT_VERSION}"
-PYQT6_VERSION="6.10.2"
-SIP_VERSION="6.15.1"
-PYQT6_SIP_VERSION="13.11.0"
-PYODIDE_VERSION="0.29.3"  # branch or tag to clone
+PYQT6_VERSION="6.12.1"
+SIP_VERSION="6.17.3"
+PYQT6_SIP_VERSION="13.13.1"
+PYODIDE_VERSION="314.0.8"  # branch or tag to clone
 
 # Derived paths
 QT_SRC="$SOURCES_DIR/qt6"
@@ -84,7 +84,10 @@ setup_pyodide_emsdk() {
     log "Activating Pyodide's emsdk..."
     export EMSDK="$emsdk_dir"
     export EM_CONFIG="$emsdk_dir/.emscripten"
-    export PATH="$emsdk_dir/upstream/emscripten:$emsdk_dir/upstream/bin:$emsdk_dir/node/22.16.0_64bit/bin:$PATH"
+    # emsdk bundles its own node; the version directory changes with emsdk
+    local emsdk_node_bin
+    emsdk_node_bin="$(ls -d "$emsdk_dir"/node/*/bin 2>/dev/null | sort -V | tail -1)"
+    export PATH="$emsdk_dir/upstream/emscripten:$emsdk_dir/upstream/bin:${emsdk_node_bin:+$emsdk_node_bin:}$PATH"
 
     # Verify
     local em_ver
@@ -110,8 +113,16 @@ build_qt() {
         popd
     fi
 
-    # Configure
-    if [ ! -f "$QT_SRC/build-wasm/config.summary" ]; then
+    # Qt 6.12 makes "emcc older than the recommended version" a hard configure
+    # error. Its recommended version is 5.0.5, but Pyodide pins its own emsdk
+    # (5.0.3 for 314.x) and everything must be built with that one, so turn
+    # the error into a warning, matching how Qt treats a newer emcc.
+    perl -0pi -e 's/TYPE ERROR(\s+MESSAGE "You should use the recommended Emscripten version)/TYPE WARNING$1/' \
+        "$QT_SRC/qtbase/configure.cmake"
+
+    # Configure (config.summary is written even when configure fails, so key
+    # off build.ninja instead)
+    if [ ! -f "$QT_SRC/build-wasm/build.ninja" ]; then
         log "Configuring Qt6 for wasm-emscripten..."
         mkdir -p "$QT_SRC/build-wasm"
         pushd "$QT_SRC/build-wasm"
@@ -192,6 +203,9 @@ build_cpython() {
 
 # Get Pyodide's cross-compilation paths
 get_pyodide_paths() {
+    # Point pyodide-build at our Pyodide checkout. Without this it falls back
+    # to downloading a cross-build environment whenever build_cpython skipped.
+    export PYODIDE_ROOT="$PYODIDE_REPO"
     PYODIDE_PYTHON_INCLUDE=$(pixi run pyodide config get python_include_dir)
     PYODIDE_PYTHON_LIB=$(dirname "$PYODIDE_PYTHON_INCLUDE")/../lib
     PYODIDE_CFLAGS=$(pixi run pyodide config get cflags)
@@ -261,7 +275,7 @@ build_pyqt_modules() {
     export QMAKE="$QT_INSTALL/bin/qmake6"
 
     # WASM cross-compilation: can't run config test executables on host.
-    export PYQT_WASM_FEATURES="QtCore=static,PyQt_Process,PyQt_Timezone,PyQt_SystemSemaphore,PyQt_Thread;QtGui=PyQt_XCB,PyQt_Wayland,PyQt_Vulkan;QtWidgets=;QtSvg=;QtSvgWidgets="
+    export PYQT_WASM_FEATURES="QtCore=static,PyQt_Process,PyQt_Timezone,PyQt_SystemSemaphore,PyQt_Thread;QtGui=PyQt_XCB,PyQt_Wayland,PyQt_Vulkan,PyQt_Metal;QtWidgets=;QtSvg=;QtSvgWidgets="
 
     sip-build \
         --verbose \
@@ -288,6 +302,7 @@ build_pyqt_modules() {
         --disable QtQml \
         --disable QtQuick \
         --disable QtQuick3D \
+        --disable QtQuickControls2 \
         --disable QtQuickWidgets \
         --disable QtRemoteObjects \
         --disable QtSensors \
@@ -304,6 +319,10 @@ build_pyqt_modules() {
         2>&1 || true
 
     popd
+
+    # sip-build's exit status is ignored above, so check it produced Makefiles
+    [ -f "$pyqt_build_dir/Makefile" ] || \
+        err "sip-build did not generate $pyqt_build_dir/Makefile (see sip-build output above)"
 
     # Step 2: Fix Python include paths and add -fPIC
     log "Replacing host Python include with Pyodide include ($PYODIDE_PYTHON_INCLUDE)..."
@@ -432,18 +451,7 @@ LDFLAGS
         -c "$PATCHES_DIR/qt_wasm_stubs.c" \
         -o "$BUILD_DIR/qt_wasm_stubs.o"
 
-    # Step 4: Download emdawnwebgpu local port
-    local dawn_version="v20260219.200501"
-    if [ ! -d "$PYODIDE_REPO/emdawnwebgpu_pkg" ]; then
-        log "Downloading emdawnwebgpu port..."
-        pushd "$PYODIDE_REPO"
-        wget -q "https://github.com/google/dawn/releases/download/${dawn_version}/emdawnwebgpu_pkg-${dawn_version}.zip"
-        unzip -q "emdawnwebgpu_pkg-${dawn_version}.zip"
-        rm -f "emdawnwebgpu_pkg-${dawn_version}.zip"
-        popd
-    fi
-
-    # Step 5: Build Pyodide (CPython + link)
+    # Step 4: Build Pyodide (CPython + link)
     log "Building Pyodide..."
     local pyversion
     pyversion=$(grep 'PYVERSION' "$PYODIDE_REPO/Makefile.envs" | head -1 | sed 's/.*?= *//')
@@ -473,15 +481,18 @@ LDFLAGS
         local em_ver
         em_ver=$(emcc --version | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
         local em_platform="emscripten_${em_ver//./_}"
+        local pyodide_ver abi_ver
+        pyodide_ver=$(grep '^export PYODIDE_VERSION' Makefile.envs | head -1 | sed 's/.*?= *//')
+        abi_ver=$(grep '^export PYODIDE_ABI_VERSION' Makefile.envs | head -1 | sed 's/.*?= *//')
         python3 -c "
 import json, sys
 lock = {
     'info': {
         'arch': 'wasm32',
         'platform': '${em_platform}',
-        'version': '0.30.0-dev',
+        'version': '${pyodide_ver}',
         'python': '${pyversion}',
-        'abi_version': '2025_0',
+        'abi_version': '${abi_ver}',
     },
     'packages': {}
 }
