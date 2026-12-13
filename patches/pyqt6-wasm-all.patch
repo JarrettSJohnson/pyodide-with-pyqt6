@@ -1,5 +1,5 @@
---- a/sip/QtCore/QtCoremod.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/QtCoremod.sip	2026-03-07 19:53:59
+--- a/sip/QtCore/QtCoremod.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/QtCoremod.sip	2026-12-12 02:39:53
 @@ -28,6 +28,9 @@
  
  %Feature PyQt_Accessibility
@@ -10,7 +10,7 @@
  %Feature PyQt_SSL
  %Feature PyQt_qreal_double
  %Feature PyQt_PrintDialog
-@@ -144,7 +147,9 @@
+@@ -146,7 +149,9 @@
  %Include qmimedata.sip
  %Include qmimedatabase.sip
  %Include qmimetype.sip
@@ -20,7 +20,7 @@
  %Include qnumeric.sip
  %Include qobject.sip
  %Include qobjectcleanuphandler.sip
-@@ -159,16 +164,24 @@
+@@ -161,16 +166,24 @@
  %Include qprocess.sip
  %Include qrandom.sip
  %Include qrangemodel.sip
@@ -45,7 +45,7 @@
  %Include qsignalmapper.sip
  %Include qsize.sip
  %Include qsocketnotifier.sip
-@@ -179,16 +192,27 @@
+@@ -181,16 +194,27 @@
  %Include qstringconverter.sip
  %Include qstringlistmodel.sip
  %Include qsysinfo.sip
@@ -73,7 +73,7 @@
  %Include qtipccommon.sip
  %Include qtranslator.sip
  %Include qtransposeproxymodel.sip
-@@ -200,7 +224,9 @@
+@@ -202,7 +226,9 @@
  %Include qvariant.sip
  %Include qvariantanimation.sip
  %Include qversionnumber.sip
@@ -83,15 +83,15 @@
  %Include qxmlstream.sip
  %Include qyieldcpu.sip
  %Include qanystringview.sip
-@@ -223,4 +249,6 @@
+@@ -225,4 +251,6 @@
  %Include qpycore_qmap.sip
  %Include qbytearrayview.sip
  %Include qpycore_qhash.sip
 +%If (PyQt_Thread)
  %Include qmutexlocker.sip
 +%End
---- a/sip/QtCore/qtimezone.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/qtimezone.sip	2026-03-07 19:53:59
+--- a/sip/QtCore/qtimezone.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/qtimezone.sip	2026-12-12 02:24:24
 @@ -27,13 +27,16 @@
  %End
  
@@ -109,7 +109,7 @@
      enum NameType
      {
          DefaultName,
-@@ -41,30 +44,47 @@
+@@ -41,7 +44,9 @@
          ShortName,
          OffsetName,
      };
@@ -119,22 +119,9 @@
      struct OffsetData
      {
  %TypeHeaderCode
- #include <qtimezone.h>
- %End
- 
-+%If (PyQt_Timezone)
-         QString abbreviation;
-+%End
-         QDateTime atUtc;
-+%If (PyQt_Timezone)
-         int offsetFromUtc;
-+%End
-+%If (PyQt_Timezone)
+@@ -54,17 +59,24 @@
          int standardTimeOffset;
-+%End
-+%If (PyQt_Timezone)
          int daylightTimeOffset;
-+%End
      };
 +%End
  
@@ -157,7 +144,7 @@
      explicit QTimeZone(const QByteArray &ianaId);
      explicit QTimeZone(int offsetSeconds);
      QTimeZone(const QTimeZone &other);
-@@ -84,44 +104,94 @@
+@@ -84,20 +96,48 @@
      QLocale::Territory territory() const;
  %End
      QString comment() const;
@@ -203,7 +190,12 @@
 +%If (PyQt_Timezone)
      static QByteArray systemTimeZoneId();
 +%End
+ %If (Qt_6_12_0 -)
+     static bool isTimeZoneIdAvailable(QByteArrayView ianaId);
+ %End
+@@ -105,28 +145,50 @@
      static bool isTimeZoneIdAvailable(const QByteArray &ianaId);
+ %End
  %If (Qt_6_2_0 -)
 +%If (PyQt_Timezone)
      static QList<QByteArray> availableTimeZoneIds(QLocale::Territory territory /Constrained/);
@@ -252,7 +244,7 @@
      static QTimeZone systemTimeZone();
      static QTimeZone utc();
  %If (Qt_6_5_0 -)
-@@ -149,8 +219,10 @@
+@@ -154,8 +216,10 @@
      static bool isUtcOrFixedOffset(Qt::TimeSpec spec);
  %End
  %If (Qt_6_5_0 -)
@@ -263,7 +255,7 @@
  %If (Qt_6_6_0 -)
      static const int MinUtcOffsetSecs;
  %End
-@@ -158,8 +230,10 @@
+@@ -163,8 +227,10 @@
      static const int MaxUtcOffsetSecs;
  %End
  %If (Qt_6_8_0 -)
@@ -274,8 +266,8 @@
  };
  
  QDataStream &operator<<(QDataStream &ds, const QTimeZone &tz) /ReleaseGIL/;
---- a/sip/QtCore/qdatetime.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/qdatetime.sip	2026-03-07 19:53:59
+--- a/sip/QtCore/qdatetime.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/qdatetime.sip	2026-12-12 02:39:54
 @@ -138,10 +138,14 @@
      void getDate(int *year, int *month, int *day) const;
      // The arguments are marked as deprecated in Qt v6.9.
@@ -368,8 +360,8 @@
  };
  
  QDataStream &operator<<(QDataStream &, QDate) /ReleaseGIL/;
---- a/sip/QtCore/qfileinfo.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/qfileinfo.sip	2026-03-07 19:53:59
+--- a/sip/QtCore/qfileinfo.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/qfileinfo.sip	2026-12-12 02:39:54
 @@ -82,12 +82,16 @@
      qint64 size() const;
      QDateTime lastModified() const;
@@ -410,8 +402,8 @@
      bool isSymbolicLink() const;
      bool isShortcut() const;
      bool isJunction() const;
---- a/sip/QtCore/qprocess.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/qprocess.sip	2026-03-07 19:13:32
+--- a/sip/QtCore/qprocess.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/qprocess.sip	2026-12-12 02:24:24
 @@ -305,9 +305,11 @@
  };
  
@@ -424,24 +416,19 @@
  bool operator==(const QProcessEnvironment &lhs, const QProcessEnvironment &rhs);
  %End
 +%End
---- a/sip/QtCore/qobject.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/qobject.sip	2026-03-07 19:53:59
-@@ -274,11 +274,29 @@
+--- a/sip/QtCore/qobject.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/qobject.sip	2026-12-12 02:39:54
+@@ -274,11 +274,20 @@
          {0, 0, 45, 14},
      #endif
          {sipName_QSettings, &sipType_QSettings, -1, 15},
-+#if !defined(QT_NO_SYSTEMSEMAPHORE)
 +#if !defined(QT_NO_SYSTEMSEMAPHORE)
          {sipName_QSharedMemory, &sipType_QSharedMemory, -1, 16},
 +#else
 +        {0, 0, -1, 16},
 +#endif
-+#else
-+        {0, 0, -1, 16},
-+#endif
          {sipName_QSignalMapper, &sipType_QSignalMapper, -1, 17},
          {sipName_QSocketNotifier, &sipType_QSocketNotifier, -1, 18},
-+#if QT_CONFIG(thread)
 +#if QT_CONFIG(thread)
          {sipName_QThread, &sipType_QThread, -1, 19},
          {sipName_QThreadPool, &sipType_QThreadPool, -1, 20},
@@ -449,14 +436,10 @@
 +        {0, 0, -1, 19},
 +        {0, 0, -1, 20},
 +#endif
-+#else
-+        {0, 0, -1, 19},
-+        {0, 0, -1, 20},
-+#endif
          {sipName_QTimeLine, &sipType_QTimeLine, -1, 21},
          {sipName_QTimer, &sipType_QTimer, -1, 22},
          {sipName_QTranslator, &sipType_QTranslator, -1, 23},
-@@ -453,8 +471,10 @@
+@@ -453,8 +462,10 @@
      bool isWindowType() const;
      bool signalsBlocked() const;
      bool blockSignals(bool b);
@@ -467,8 +450,8 @@
      int startTimer(int interval, Qt::TimerType timerType = Qt::CoarseTimer);
      void killTimer(int id);
      const QObjectList &children() const;
---- a/sip/QtCore/qabstracteventdispatcher.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/qabstracteventdispatcher.sip	2026-03-07 19:53:59
+--- a/sip/QtCore/qabstracteventdispatcher.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/qabstracteventdispatcher.sip	2026-12-12 02:39:54
 @@ -45,7 +45,12 @@
  
      explicit QAbstractEventDispatcher(QObject *parent /TransferThis/ = 0);
@@ -482,8 +465,8 @@
      virtual bool processEvents(QEventLoop::ProcessEventsFlags flags) = 0 /ReleaseGIL/;
      int registerTimer(qint64 interval, Qt::TimerType timerType, QObject *object);
      virtual void registerTimer(int timerId, qint64 interval, Qt::TimerType timerType, QObject *object) = 0;
---- a/sip/QtCore/qeventloop.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/qeventloop.sip	2026-03-07 19:53:59
+--- a/sip/QtCore/qeventloop.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/qeventloop.sip	2026-12-12 02:39:54
 @@ -65,7 +65,9 @@
  public:
      QEventLoopLocker() /ReleaseGIL/;
@@ -494,8 +477,8 @@
      ~QEventLoopLocker();
  %If (Qt_6_7_0 -)
      void swap(QEventLoopLocker &other);
---- a/sip/QtCore/qcoreapplication.sip	2026-01-08 07:50:49
-+++ b/sip/QtCore/qcoreapplication.sip	2026-03-07 19:53:59
+--- a/sip/QtCore/qcoreapplication.sip	2026-11-11 09:20:05
++++ b/sip/QtCore/qcoreapplication.sip	2026-12-12 02:39:54
 @@ -317,7 +317,11 @@
  {
      QCoreApplication *app = QCoreApplication::instance();
@@ -508,8 +491,20 @@
      {
          QEventLoop loop;
  #if defined(Q_OS_WIN)
---- a/qpy/QtCore/qpycore_public_api.cpp	2026-01-08 07:50:47
-+++ b/qpy/QtCore/qpycore_public_api.cpp	2026-03-07 19:53:59
+--- a/sip/QtGui/qrhi.sip	2026-11-11 09:20:05
++++ b/sip/QtGui/qrhi.sip	2026-12-12 02:39:54
+@@ -157,7 +157,9 @@
+     const char *backendName() const;
+     static const char *backendName(QRhi::Implementation impl);
+     QRhiDriverInfo driverInfo() const;
++%If (PyQt_Thread)
+     QThread *thread() const;
++%End
+     void addCleanupCallback(SIP_PYCALLABLE callback /TypeHint="Callable[[QRhi], None]"/);
+ %MethodCode
+         // Make sure the callable doesn't get garbage collected until it is invoked.
+--- a/qpy/QtCore/qpycore_public_api.cpp	2026-11-11 09:20:03
++++ b/qpy/QtCore/qpycore_public_api.cpp	2026-12-12 02:39:54
 @@ -32,7 +32,9 @@
  #include "qpycore_types.h"
  
@@ -536,8 +531,8 @@
  
      sipTransferTo((PyObject *)sw, SIP_NULLPTR);
  
---- a/qpy/QtCore/qpycore_pyqtmutexlocker.cpp	2026-01-08 07:50:47
-+++ b/qpy/QtCore/qpycore_pyqtmutexlocker.cpp	2026-03-07 19:13:32
+--- a/qpy/QtCore/qpycore_pyqtmutexlocker.cpp	2026-11-11 09:20:03
++++ b/qpy/QtCore/qpycore_pyqtmutexlocker.cpp	2026-12-12 02:24:24
 @@ -1,3 +1,6 @@
 +#include <QtCore/qtconfigmacros.h>
 +#include <QtCore/qtcore-config.h>
@@ -551,8 +546,8 @@
  }
 +
 +#endif
---- a/qpy/QtCore/qpycore_pyqtmutexlocker.h	2026-01-08 07:50:47
-+++ b/qpy/QtCore/qpycore_pyqtmutexlocker.h	2026-03-07 19:13:32
+--- a/qpy/QtCore/qpycore_pyqtmutexlocker.h	2026-11-11 09:20:03
++++ b/qpy/QtCore/qpycore_pyqtmutexlocker.h	2026-12-12 02:24:24
 @@ -1,3 +1,6 @@
 +#include <QtCore/qtconfigmacros.h>
 +#include <QtCore/qtcore-config.h>

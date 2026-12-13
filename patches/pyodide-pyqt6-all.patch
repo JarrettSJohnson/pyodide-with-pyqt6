@@ -1,8 +1,8 @@
---- a/src/core/main.c	2026-03-07 19:54:00
-+++ b/src/core/main.c	2026-03-07 19:54:06
-@@ -5,6 +5,48 @@
- #include <jslib.h>
- #include <stdbool.h>
+--- a/src/core/main.c	2026-12-12 02:39:56
++++ b/src/core/main.c	2026-12-12 02:40:03
+@@ -11,6 +11,50 @@
+ #define STDLIB_ZIP_(major, minor) STDLIB_ZIP_HELPER(major, minor)
+ #define STDLIB_ZIP STDLIB_ZIP_(PY_MAJOR_VERSION, PY_MINOR_VERSION)
  
 +/* PyQt6 static module init functions */
 +extern PyObject *PyInit_QtCore();
@@ -31,7 +31,9 @@
 +    PyObject_SetAttrString(mod, "__path__", path);
 +    Py_DECREF(path);
 +    /* Set __file__ so QtCore can find qt.conf location */
-+    PyModule_AddStringConstant(mod, "__file__", "/lib/python3.13/PyQt6/__init__.py");
++    PyModule_AddStringConstant(mod, "__file__",
++        "/lib/python" Py_STRINGIFY(PY_MAJOR_VERSION) "." Py_STRINGIFY(PY_MINOR_VERSION)
++        "/PyQt6/__init__.py");
 +    return mod;
 +}
 +
@@ -46,10 +48,10 @@
 +    PyImport_AppendInittab("PyQt6.QtXml", PyInit_QtXml);
 +}
 +
- #define FAIL_IF_STATUS_EXCEPTION(status)                                       \
-   if (PyStatus_Exception(status)) {                                            \
-     goto finally;                                                              \
-@@ -64,6 +106,7 @@
+ // Initialize python. exit() and print message to stderr on failure.
+ static void
+ initialize_python(int argc, char** argv)
+@@ -73,6 +117,7 @@
    // This exits and prints a message to stderr on failure,
    // no status code to check.
    PyImport_AppendInittab("_pyodide_core", PyInit__pyodide_core);
@@ -57,15 +59,14 @@
    initialize_python(argc, argv);
    // Normally the runtime would exit when main() returns, don't let that
    // happen.
---- a/Makefile.envs	2026-03-07 19:54:00
-+++ b/Makefile.envs	2026-03-07 19:54:06
-@@ -195,7 +195,11 @@
- 	-lsdl.js \
- 	--js-library=src/core/libjsverror.js \
- 	-sMAX_WEBGL_VERSION=2  \
--	-sGL_WORKAROUND_SAFARI_GETCONTEXT_BUG=0
-+	-sGL_WORKAROUND_SAFARI_GETCONTEXT_BUG=0 \
-+	--use-port=b/emdawnwebgpu_pkg/emdawnwebgpu.port.py \
+--- a/Makefile.envs	2026-12-12 02:39:56
++++ b/Makefile.envs	2026-12-12 02:40:03
+@@ -210,7 +210,10 @@
+ 	-Wl,--wrap=__syscall_sendto \
+ 	-Wl,--wrap=__syscall_shutdown \
+ 	-Wl,--wrap=__syscall_fcntl64 \
+-	-Wl,--wrap=__syscall_poll
++	-Wl,--wrap=__syscall_poll \
 +	-lembind \
 +	\
 +	$(shell grep -v '^\#' /Users/johnson/dev/pyodide-qt/build/pyqt6-ldflags.txt 2>/dev/null | grep -v '^$$' | tr '\n' ' ')

@@ -21,7 +21,7 @@ Qt renders to a `<div>` container element via Emscripten's HTML5 canvas backend.
 
 - [pixi](https://pixi.sh/) (package manager)
 - ~10 GB disk space (Qt6 source + build artifacts)
-- macOS or Linux (tested on macOS arm64)
+- macOS 14+ or Linux (tested on macOS arm64); conda-forge's host Qt 6.12 needs macOS 14
 
 ## Quick start
 
@@ -39,6 +39,7 @@ pixi run build-qt      # Phase 1: Qt6 for WASM (~25 min)
 pixi run build-pyqt    # Phase 2: SIP + PyQt6 modules (~5 min)
 pixi run build-pyodide # Phase 3: Link into Pyodide (~5 min)
 pixi run test          # Smoke test (Node.js)
+pixi run test-patches  # Check the patch script against downloaded sources
 pixi run package       # Create distributable zip
 pixi run clean         # Remove all build artifacts
 ```
@@ -49,7 +50,7 @@ pixi run clean         # Remove all build artifacts
 ┌─────────────────────────────────────────────────────┐
 │ Browser                                             │
 │  ┌───────────────┐  ┌────────────────────────────┐  │
-│  │ Pyodide (JS)  │──│ Python 3.13 (WASM)         │  │
+│  │ Pyodide (JS)  │──│ Python 3.14 (WASM)         │  │
 │  │               │  │  ├─ PyQt6.QtCore            │  │
 │  │               │  │  ├─ PyQt6.QtGui             │  │
 │  │               │  │  ├─ PyQt6.QtWidgets         │  │
@@ -109,11 +110,15 @@ Threading classes (QThread, QMutex, etc.) are excluded — WASM is single-thread
 
 | Component | Version |
 |-----------|---------|
-| Qt6 | 6.10.2 |
-| PyQt6 | 6.10.2 |
-| Pyodide | 0.29.3 |
-| Python | 3.13.2 |
-| Emscripten | 4.0.9 |
+| Qt6 | 6.12.1 |
+| PyQt6 | 6.12.1 |
+| Pyodide | 314.0.8 |
+| Python | 3.14.2 |
+| Emscripten | 5.0.3 |
+
+Qt 6.12 recommends Emscripten 5.0.5 and refuses to configure with anything
+older. Everything here has to use Pyodide's own Emscripten (5.0.3 for 314.x),
+so `build.sh` turns that configure error into a warning.
 
 ## Project structure
 
@@ -122,6 +127,8 @@ Threading classes (QThread, QMutex, etc.) are excluded — WASM is single-thread
 ├── pixi.toml                     # Host tool dependencies
 ├── test.html                     # Browser test page (signals/slots demo)
 ├── .github/workflows/build.yml   # CI: build + test + release
+├── tests/
+│   └── test_apply_wasm_patches.py  # Patch script checks (idempotency, anchors)
 ├── scripts/
 │   ├── smoke-test.mjs            # Node.js smoke test
 │   ├── generate-patches.sh       # Generate .patch files from clean sources
@@ -144,7 +151,7 @@ Threading classes (QThread, QMutex, etc.) are excluded — WASM is single-thread
 - **No `app.exec()`** — the browser event loop must drive Qt; blocking calls will freeze the page
 - **No threads** — Qt is built with `-no-feature-thread`; QThread/QMutex APIs unavailable
 - **Single window** — Qt WASM renders to container elements; multi-window requires multiple containers
-- **Large binary** — the WASM output is ~33 MB (could be reduced with `-Oz` and dead code stripping)
+- **Large binary** - the WASM output is ~37 MB (could be reduced with `-Oz` and dead code stripping)
 - **GPL v3** — PyQt6 is GPL-licensed
 
 ## CI/CD
