@@ -476,30 +476,22 @@ LDFLAGS
     # Build everything else (link step picks up our patched MAIN_MODULE_LDFLAGS)
     make all-but-packages
 
-    # Generate a minimal pyodide-lock.json (no packages — PyQt6 is built-in)
-    if [ ! -f dist/pyodide-lock.json ]; then
-        local em_ver
-        em_ver=$(emcc --version | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
-        local em_platform="emscripten_${em_ver//./_}"
-        local pyodide_ver abi_ver
-        pyodide_ver=$(grep '^export PYODIDE_VERSION' Makefile.envs | head -1 | sed 's/.*?= *//')
-        abi_ver=$(grep '^export PYODIDE_ABI_VERSION' Makefile.envs | head -1 | sed 's/.*?= *//')
-        python3 -c "
-import json, sys
-lock = {
-    'info': {
-        'arch': 'wasm32',
-        'platform': '${em_platform}',
-        'version': '${pyodide_ver}',
-        'python': '${pyversion}',
-        'abi_version': '${abi_ver}',
-    },
-    'packages': {}
-}
-json.dump(lock, sys.stdout, indent=2)
-print()
-" > dist/pyodide-lock.json
-    fi
+    # Write pyodide-lock.json. PyQt6 is built in, so it only lists the packages
+    # we bundle (micropip), fetched from the matching upstream Pyodide release.
+    # Rewritten on every build so an older empty lockfile never sticks around.
+    log "Writing pyodide-lock.json (bundling micropip)..."
+    local em_ver
+    em_ver=$(emcc --version | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+    local em_platform="emscripten_${em_ver//./_}"
+    local pyodide_ver abi_ver
+    pyodide_ver=$(grep '^export PYODIDE_VERSION' Makefile.envs | head -1 | sed 's/.*?= *//')
+    abi_ver=$(grep '^export PYODIDE_ABI_VERSION' Makefile.envs | head -1 | sed 's/.*?= *//')
+    python3 "$ROOT_DIR/scripts/write-lockfile.py" dist \
+        --pyodide-version "$pyodide_ver" \
+        --python "$pyversion" \
+        --abi-version "$abi_ver" \
+        --platform "$em_platform" \
+        --package micropip
     popd
 
     # Copy our test page into dist (with paths adjusted for flat layout)
@@ -539,6 +531,16 @@ do_package() {
     cp "$dist_dir/python_stdlib.zip" "$staging/"
     cp "$dist_dir/pyodide.js" "$staging/" 2>/dev/null || true
     cp "$dist_dir/package.json" "$staging/" 2>/dev/null || true
+
+    # Copy the wheels the lockfile lists (micropip), and only those
+    python3 -c '
+import json, sys
+for entry in json.load(open(sys.argv[1]))["packages"].values():
+    print(entry["file_name"])
+' "$dist_dir/pyodide-lock.json" | while read -r wheel; do
+        [ -f "$dist_dir/$wheel" ] || err "$wheel is in pyodide-lock.json but not in $dist_dir"
+        cp "$dist_dir/$wheel" "$staging/"
+    done
 
     # Copy test page with paths adjusted for flat layout
     sed 's|./build/sources/pyodide/dist/|./|g' "$ROOT_DIR/test.html" > "$staging/test.html"

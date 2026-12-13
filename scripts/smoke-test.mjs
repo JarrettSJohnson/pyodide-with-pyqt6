@@ -36,4 +36,15 @@ for (const check of expected) {
   }
 }
 
+// micropip ships in the bundle. Load it the way console.html does: from the
+// import statement, which only works if pyodide-lock.json lists it.
+try {
+  await py.loadPackagesFromImports("import micropip");
+  const version = py.runPython("import micropip; micropip.__version__");
+  console.log(`micropip ${version} OK`);
+} catch (e) {
+  console.error(`FAIL: micropip is not loadable: ${e.message ?? e}`);
+  process.exit(1);
+}
+
 console.log("All smoke tests passed!");

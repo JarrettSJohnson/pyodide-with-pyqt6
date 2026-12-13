@@ -38,8 +38,8 @@ pixi run serve       # serve on localhost:8080
 pixi run build-qt      # Phase 1: Qt6 for WASM (~25 min)
 pixi run build-pyqt    # Phase 2: SIP + PyQt6 modules (~5 min)
 pixi run build-pyodide # Phase 3: Link into Pyodide (~5 min)
-pixi run test          # Smoke test (Node.js)
-pixi run test-patches  # Check the patch script against downloaded sources
+pixi run test          # Smoke test (Node.js): PyQt6 imports, micropip loads
+pixi run test-patches  # Unit tests: patch script (needs downloaded sources), lockfile script
 pixi run package       # Create distributable zip
 pixi run clean         # Remove all build artifacts
 ```
@@ -92,6 +92,26 @@ Key points:
 - Qt renders into the container `<div>` elements
 - Don't call `app.exec()` — the browser event loop drives Qt
 
+## Installing packages
+
+[micropip](https://micropip.pyodide.org/) is bundled, so pure-Python packages
+can be installed from PyPI. In `console.html`, `import micropip` loads it
+automatically; from JavaScript, load it first:
+
+```js
+await pyodide.loadPackage("micropip");
+await pyodide.runPythonAsync(`
+  import micropip
+  await micropip.install("six")
+`);
+```
+
+micropip is the only package listed in `pyodide-lock.json`. The build copies
+its wheel and lockfile entry from the official Pyodide release with the same
+version (so the Pyodide phase needs access to `cdn.jsdelivr.net`). Pyodide's
+prebuilt binary packages such as numpy are not listed, so `micropip.install`
+and `loadPackage` cannot get them from the Pyodide distribution.
+
 ## Available modules
 
 | Module | Status |
@@ -128,9 +148,11 @@ so `build.sh` turns that configure error into a warning.
 ├── test.html                     # Browser test page (signals/slots demo)
 ├── .github/workflows/build.yml   # CI: build + test + release
 ├── tests/
-│   └── test_apply_wasm_patches.py  # Patch script checks (idempotency, anchors)
+│   ├── test_apply_wasm_patches.py  # Patch script checks (idempotency, anchors)
+│   └── test_write_lockfile.py    # Lockfile script checks (offline)
 ├── scripts/
 │   ├── smoke-test.mjs            # Node.js smoke test
+│   ├── write-lockfile.py         # Write pyodide-lock.json, bundle micropip
 │   ├── generate-patches.sh       # Generate .patch files from clean sources
 │   └── apply-patches.sh          # Apply .patch files
 ├── patches/

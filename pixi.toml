@@ -37,5 +37,5 @@ build-pyodide = { cmd = "bash build.sh pyodide", description = "Link into Pyodid
 clean = { cmd = "bash build.sh clean", description = "Remove build artifacts" }
 package = { cmd = "bash build.sh package", description = "Package dist into a zip for release" }
 test = { cmd = "node scripts/smoke-test.mjs build/sources/pyodide/dist/", description = "Run smoke tests (import PyQt6 modules)" }
-test-patches = { cmd = "python -m unittest discover -s tests -v", description = "Check the WASM patch script against downloaded sources" }
+test-patches = { cmd = "python -m unittest discover -s tests -v", description = "Unit tests: WASM patch script (against downloaded sources) and lockfile script" }
 serve = { cmd = "python -m http.server -d build/sources/pyodide/dist 8080", description = "Serve the built output" }
